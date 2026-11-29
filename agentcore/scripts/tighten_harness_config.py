@@ -5,6 +5,8 @@ limits and tags (issue #29, corrected by issue #75).
 
 Managed fields:
   - allowedTools, maxTokens, maxIterations, timeoutSeconds -> update_harness (partial update)
+  - systemPrompt (only where DESIRED sets it)              -> update_harness (partial update)
+  - hooks, only with --hooks on|off (default keep: never sent) -> update_harness (the list REPLACES the live one)
   - tags                                                    -> tag_resource (UpdateHarness has no tags field)
 
 DESIRED is the configuration the live harnesses were running when they last worked
@@ -31,6 +33,17 @@ Usage:
   python tighten_harness_config.py                            # apply; environment tag defaults to "dev"
   python tighten_harness_config.py --environment staging      # apply with another environment tag
   python tighten_harness_config.py --allow-narrowing          # also apply changes that remove tools / lower limits
+  python tighten_harness_config.py --hooks on --dry-run       # also show the qa_tool_guard hook (needs boto3 >= 1.43.120)
+  python tighten_harness_config.py --hooks off --allow-narrowing [--allow-empty-hooks]   # remove the guard hook
+
+Hooks (lifecycle hooks, harness-lifecycle-hooks.html): UpdateHarness's `hooks` REPLACES the whole list, `[]` removes
+every hook, and omitting it keeps the live list. So this script:
+  - sends `hooks` only with --hooks on|off, and only to the harnesses the guard spec names (deploy.harnesses);
+  - builds the list from the LIVE one: `on` replaces or appends the spec's hook(s) by name, `off` removes them by name,
+    and every other live hook is kept as it is;
+  - never sends [] unless --allow-empty-hooks is passed (that is how the last hook is removed);
+  - treats removing a hook as a regression (UNHOOK), applied only with --allow-narrowing.
+The hook list is the guard spec's `hookConfig`, verbatim, with the arn placeholder filled from deploy.aliasArnTemplate.
 
 Exit codes:
   0  no drift, or every update applied
@@ -40,10 +53,16 @@ Exit codes:
   4  dry run: drift found, none of it narrows tools or lowers a limit
   5  a change would remove tools or lower a limit (dry run: reported; apply: refused unless --allow-narrowing)
   6  DESIRED names a tool type ("@{<type>}") that a harness has not configured; nothing applied to it
+  7  --hooks refused: the SDK can't send hooks, the guard spec is missing or invalid, or the result would be []
+     without --allow-empty-hooks
 """
 from __future__ import annotations
 
 import argparse
+import copy
+import hashlib
+import json
+import pathlib
 import re
 import secrets
 import sys
@@ -59,12 +78,20 @@ except ImportError:
 
 
 MIN_BOTO3 = (1, 43, 18)
+MIN_BOTO3_HOOKS = (1, 43, 120)  # UpdateHarness.hooks is absent in 1.43.68 and earlier; present in 1.43.120 (CI's pin)
+HOOK_EVENTS = ("beforeInvocation", "afterInvocation", "beforeToolCall", "afterToolCall")
+HOOK_TARGETS = ("lambda", "sns", "eventBridge")
+HOOK_NAME = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+MAX_HOOKS = 20
+# The qa_tool_guard spec (WS2): `hookConfig` is the hook list, `deploy` names the alias ARN and the harnesses.
+GUARD_SPEC = pathlib.Path(__file__).resolve().parent.parent / "hooks" / "qa_tool_guard" / "qa_tool_guard_spec.json"
 # update_harness took 223-238 s to reach READY on a copy of UITestAgentHarness (6 updates,
 # 2026-11-27). At 120 s the apply reported a timeout (exit 3) while the update was still running.
 MAX_POLL_SECONDS = 600
 POLL_INTERVAL = 5
 
-CONFIG_FIELDS = ("allowedTools", "maxTokens", "maxIterations", "timeoutSeconds")
+CONFIG_FIELDS = ("allowedTools", "maxTokens", "maxIterations", "timeoutSeconds", "systemPrompt")
+OPTIONAL_FIELDS = ("systemPrompt",)  # managed only for a harness whose DESIRED entry sets it
 LIMIT_FIELDS = ("maxTokens", "maxIterations", "timeoutSeconds")
 
 # Desired config per harness. Tune here, not via CLI (except the environment tag).
@@ -104,6 +131,18 @@ LIMIT_FIELDS = ("maxTokens", "maxIterations", "timeoutSeconds")
 # Limits are sized for the model in `sized_for_model` (both models cap output at 128K tokens;
 # AGENTS.md §3.15 has the capacity chain). If the live model differs, the script warns:
 # re-size the limits before applying.
+# The UI harness's system prompt: the live 269-character text plus one sentence that points the agent at the
+# ui-testing skill's Shared-app safety rules (QA session proposal, 2026-11-28; the skill text is on main since #85).
+# Managed here, not by a one-off UpdateHarness, so a later run of this script keeps it instead of reverting it.
+UI_SYSTEM_PROMPT = (
+    "You are an expert QA tester for web applications. "
+    "Use the browser to navigate, click, type, and verify UI behavior. "
+    "Take screenshots as evidence. "
+    "Report PASS/FAIL for each test case with severity classification (CRITICAL/HIGH/MEDIUM/LOW). "
+    "Save reports to /mnt/reports/. "
+    "Follow the ui-testing skill's Shared-app safety rules on every run: don't save, submit, delete or change a setting unless the caller's prompt explicitly asks."
+)
+
 DESIRED = {
     "UITestAgentHarness": {
         "sized_for_model": "global.anthropic.claude-sonnet-5-5",
@@ -112,6 +151,7 @@ DESIRED = {
         "maxTokens": 65536,
         "maxIterations": 100,
         "timeoutSeconds": 3600,
+        "systemPrompt": [{"text": UI_SYSTEM_PROMPT}],
         "tags": {
             "team": "qa-platform",
             "cost-center": "engineering",
@@ -215,7 +255,106 @@ def classify(field: str, live: Any, desired: Any) -> str:
 
 
 def plan_for(detail: dict, desired: dict) -> list[tuple[str, Any, Any, str]]:
-    return [(f, detail.get(f), desired[f], classify(f, detail.get(f), desired[f])) for f in CONFIG_FIELDS]
+    return [(f, detail.get(f), desired[f], classify(f, detail.get(f), desired[f])) for f in CONFIG_FIELDS
+            if f in desired or f not in OPTIONAL_FIELDS]
+
+
+def show(value: Any) -> str:
+    """A table cell: long prompt lists as length + hash, hook lists as names (no ARN: it carries the account)."""
+    if isinstance(value, list) and value and all(isinstance(h, dict) and len(h) == 1 and next(iter(h)) in HOOK_EVENTS
+                                                 for h in value):
+        return "<" + ", ".join(f"{hook_name(h)}@{next(iter(h))}->{next(iter(next(iter(h.values()))['target']))}"
+                               for h in value) + ">"
+    if isinstance(value, list) and value and isinstance(value[0], dict) and "text" in value[0]:
+        text = "".join(str(v.get("text", "")) for v in value)
+        return f"<{len(text)} chars, sha256 {hashlib.sha256(text.encode()).hexdigest()[:10]}>"
+    return "<absent>" if value is None else repr(value)
+
+
+class HookError(ValueError):
+    """A hook list this script will not send."""
+
+
+def hook_name(h: dict) -> str:
+    return next(iter(h.values()))["name"]
+
+
+def validate_hooks(hooks: Any) -> list:
+    """The botocore 1.43.120 shape: a list of at most 20 unions, each with exactly one event key, whose value is
+    {name, target}; target holds exactly one of lambda {arn, timeoutSeconds 1-900, failureMode allow|deny} /
+    sns {arn} / eventBridge {arn}. Names are unique. Raises HookError, naming the first problem."""
+    if not isinstance(hooks, list):
+        raise HookError("hooks must be a list")
+    if len(hooks) > MAX_HOOKS:
+        raise HookError(f"{len(hooks)} hooks; a harness takes at most {MAX_HOOKS}")
+    names = []
+    for i, h in enumerate(hooks):
+        if not isinstance(h, dict) or len(h) != 1 or next(iter(h)) not in HOOK_EVENTS:
+            raise HookError(f"hook {i}: exactly one of {', '.join(HOOK_EVENTS)}")
+        body = next(iter(h.values()))
+        if not isinstance(body, dict) or set(body) != {"name", "target"}:
+            raise HookError(f"hook {i}: needs exactly name and target")
+        if not isinstance(body["name"], str) or not HOOK_NAME.fullmatch(body["name"]):
+            raise HookError(f"hook {i}: name must match [a-zA-Z0-9_-]{{1,64}}")
+        t = body["target"]
+        if not isinstance(t, dict) or len(t) != 1 or next(iter(t)) not in HOOK_TARGETS:
+            raise HookError(f"hook {body['name']}: target is exactly one of {', '.join(HOOK_TARGETS)}")
+        kind, tgt = next(iter(t.items()))
+        arn = tgt.get("arn") if isinstance(tgt, dict) else None
+        if not isinstance(arn, str) or not arn.startswith("arn:") or "<" in arn:
+            raise HookError(f"hook {body['name']}: {kind} arn is missing or still a placeholder")
+        if kind == "lambda":
+            if set(tgt) - {"arn", "timeoutSeconds", "failureMode"}:
+                raise HookError(f"hook {body['name']}: unknown lambda target field")
+            to = tgt.get("timeoutSeconds", 60)
+            if not isinstance(to, int) or isinstance(to, bool) or not 1 <= to <= 900:
+                raise HookError(f"hook {body['name']}: timeoutSeconds must be 1-900")
+            if tgt.get("failureMode", "deny") not in ("allow", "deny"):
+                raise HookError(f"hook {body['name']}: failureMode must be allow or deny")
+        elif set(tgt) != {"arn"}:
+            raise HookError(f"hook {body['name']}: a {kind} target has only arn")
+        names.append(body["name"])
+    if len(set(names)) != len(names):
+        raise HookError(f"hook names must be unique: {names}")
+    return hooks
+
+
+def guard_hooks(spec_path: pathlib.Path, region: str, account: str) -> tuple[list, list]:
+    """(the spec's hookConfig with every lambda arn placeholder filled from deploy.aliasArnTemplate, the harnesses
+    it applies to). The list is otherwise verbatim."""
+    try:
+        spec = json.loads(pathlib.Path(spec_path).read_text(encoding="utf-8"))
+        hooks = copy.deepcopy(spec["hookConfig"])
+        alias = spec["deploy"]["aliasArnTemplate"].format(region=region, account=account)
+        harnesses = list(spec["deploy"]["harnesses"])
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise HookError(f"guard spec {spec_path}: {type(e).__name__}: {e}") from None
+    for h in hooks if isinstance(hooks, list) else []:
+        tgt = (next(iter(h.values()), {}) if isinstance(h, dict) else {}).get("target", {})
+        lam = tgt.get("lambda") if isinstance(tgt, dict) else None
+        if isinstance(lam, dict) and str(lam.get("arn", "")).startswith("<"):
+            lam["arn"] = alias
+    if not hooks:
+        raise HookError(f"guard spec {spec_path}: hookConfig is empty")
+    return validate_hooks(hooks), harnesses
+
+
+def hooks_plan(live: Any, guard: list, mode: str) -> tuple[list, str]:
+    """(the list to send, verdict). `on`: each guard hook replaces the live hook of the same name in place, or is
+    appended; `off`: the guard's names are removed. Every other live hook is kept unchanged, in order."""
+    live = list(live or [])
+    by_name = {hook_name(g): g for g in guard}
+    if mode == "on":
+        want = [by_name.get(hook_name(h), h) for h in live]
+        want += [g for n, g in by_name.items() if n not in {hook_name(h) for h in live}]
+    elif mode == "off":
+        want = [h for h in live if hook_name(h) not in by_name]
+    else:
+        raise ValueError(mode)
+    if want == live:
+        return want, "same"
+    removed = {hook_name(h) for h in live} - {hook_name(h) for h in want}
+    return want, ("UNHOOK" if removed else "change")
 
 
 def tag_plan(current: dict, desired_tags: dict) -> list[tuple[str, Any, Any, str]]:
@@ -229,8 +368,7 @@ def tag_plan(current: dict, desired_tags: dict) -> list[tuple[str, Any, Any, str
 def print_rows(rows: list[tuple[str, Any, Any, str]]) -> None:
     print(f"  {'field':<20} {'live':<24} {'desired':<24} verdict")
     for field, live, want, verdict in rows:
-        live_s = "<absent>" if live is None else repr(live)
-        print(f"  {field:<20} {live_s:<24} {want!r:<24} {verdict}")
+        print(f"  {field:<20} {show(live):<24} {show(want):<24} {verdict}")
 
 
 def apply_config(client: Any, harness_id: str, rows: list[tuple[str, Any, Any, str]]) -> None:
@@ -281,7 +419,12 @@ def main() -> int:
                         help="Value of the `environment` tag on both harnesses (default: dev)")
     parser.add_argument("--dry-run", action="store_true", help="Print live vs desired without mutating")
     parser.add_argument("--allow-narrowing", action="store_true",
-                        help="Apply changes that remove tools or lower a limit (refused by default)")
+                        help="Apply changes that remove tools, lower a limit or remove a hook (refused by default)")
+    parser.add_argument("--hooks", choices=("keep", "on", "off"), default="keep",
+                        help="keep (default): never send hooks; on: add/replace the guard hook; off: remove it")
+    parser.add_argument("--guard-spec", default=str(GUARD_SPEC), help="qa_tool_guard spec (hookConfig, deploy)")
+    parser.add_argument("--allow-empty-hooks", action="store_true",
+                        help="Allow --hooks off to send [] when the guard is the last hook (removes every hook)")
     args = parser.parse_args()
     if not args.environment.strip():
         parser.error("--environment must not be empty")
@@ -294,8 +437,23 @@ def main() -> int:
     print(f"Mode:        {'DRY RUN' if args.dry_run else 'APPLY'}\n")
 
     session = boto3.Session(region_name=args.region)
-    session.client("sts").get_caller_identity()  # validates creds
+    account = session.client("sts").get_caller_identity()["Account"]  # validates creds
     control = session.client("bedrock-agentcore-control")
+
+    guard, hooked = None, []
+    if args.hooks != "keep":
+        members = control.meta.service_model.operation_model("UpdateHarness").input_shape.members
+        if parse_version(boto3.__version__) < MIN_BOTO3_HOOKS or "hooks" not in members:
+            print(f"ERROR: --hooks needs boto3 >= {'.'.join(map(str, MIN_BOTO3_HOOKS))} with UpdateHarness.hooks "
+                  f"(this is {boto3.__version__}; an older SDK cannot send the field)", file=sys.stderr)
+            return 7
+        try:
+            guard, hooked = guard_hooks(pathlib.Path(args.guard_spec), args.region, account)
+        except HookError as e:
+            print(f"ERROR: --hooks {args.hooks}: {redact(str(e))}", file=sys.stderr)
+            return 7
+        print(f"Hooks:       {args.hooks} {[hook_name(g) for g in guard]} on {hooked}\n")
+    hook_refused = []
 
     missing, unresolved, any_drift, regressions = [], [], False, []
     for name, desired in DESIRED.items():
@@ -323,6 +481,14 @@ def main() -> int:
             print()
             continue
         rows = plan_for(detail, desired)
+        if guard is not None and name in hooked:
+            want, verdict = hooks_plan(detail.get("hooks"), guard, args.hooks)
+            if want == [] and verdict != "same" and not args.allow_empty_hooks:
+                print(f"  ✗ --hooks off would send [] (that removes every hook); pass --allow-empty-hooks to do that")
+                hook_refused.append(name)
+                print()
+                continue
+            rows.append(("hooks", detail.get("hooks"), want, verdict))
         tags = {**desired["tags"], "environment": args.environment}
         current_tags = control.list_tags_for_resource(resourceArn=harness["arn"]).get("tags", {}) or {}
         trows = tag_plan(current_tags, tags)
@@ -330,7 +496,7 @@ def main() -> int:
 
         config_drift = any(v != "same" for *_, v in rows)
         tag_drift = any(v != "same" for *_, v in trows)
-        bad = [(name, f, v) for f, _, _, v in rows if v in ("LOWER", "NARROW")]
+        bad = [(name, f, v) for f, _, _, v in rows if v in ("LOWER", "NARROW", "UNHOOK")]
         regressions += bad
         any_drift = any_drift or config_drift or tag_drift
 
@@ -358,6 +524,9 @@ def main() -> int:
     if unresolved:
         print(f"✗ tool type not configured on: {', '.join(unresolved)}", file=sys.stderr)
         return 6
+    if hook_refused:
+        print(f"✗ hooks refused on: {', '.join(hook_refused)} — nothing was applied to them", file=sys.stderr)
+        return 7
     if regressions and (args.dry_run or not args.allow_narrowing):
         return 5
     if args.dry_run:
