@@ -33,6 +33,7 @@ burn iterations on calls the guard will deny.
 
 **The consumer and the pins:**
 - `test_qa_tool_guard_consumer`: all 14 stream cases (ok / violated / unobserved).
+  - Later addition (2026-11-28): two multi-cycle cases, in the shape of a real capture (tool_use + metadata, guard decisions, tool_result, end_turn + metadata; and a stream cut right after tool_use + metadata). 16 cases now; the stream fixture's sha256 is `825ac4f0263a2d74…`.
 - `SHA256SUMS` matches the spec and both fixtures.
 
 **The deploy script:**

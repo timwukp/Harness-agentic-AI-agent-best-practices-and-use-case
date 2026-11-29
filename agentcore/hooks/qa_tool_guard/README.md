@@ -20,7 +20,7 @@ control remains the app's server refusing a non-admin's writes. The guard is def
 | `qa_tool_guard_spec.json` | **The one copy of the rules**: control words, patterns, tool and action lists, rule ids and texts, the hook entry, the deploy settings, assumptions, and the consumer rule |
 | `qa_tool_guard.py` | The handler. It applies the spec and holds no rule of its own (a test checks this). It returns only `{decision, reason}` with reason `<rule id>: <rule text>`, and logs one line of spec-listed fields. It never logs or echoes tool input |
 | `qa_tool_guard_cases.json` | 102 full hook payloads with the expected decision and rule id |
-| `qa_tool_guard_stream_cases.json` | 14 InvokeHarness event streams with the verdict a consumer must compute (`ok` / `violated` / `unobserved`) |
+| `qa_tool_guard_stream_cases.json` | 16 InvokeHarness event streams (2 with a real multi-cycle loop shape) with the verdict a consumer must compute (`ok` / `violated` / `unobserved`) |
 | `qa_tool_guard_consumer.py` | The reference consumer: it reads the guard's `hookEvent` decisions from a stream |
 | `SHA256SUMS` | Pins for the spec and both fixtures. Vendored copies (token-monitoring, ops-console) compare against it |
 | `deploy_qa_tool_guard.py` | `plan` / `apply` / `verify` / `rollback` / `remove` for the Lambda, its role, log group, alias `live`, the execution role's invoke grant, and an alarm. It never touches the harness |
