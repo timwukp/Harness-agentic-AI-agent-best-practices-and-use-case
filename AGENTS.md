@@ -499,6 +499,18 @@ Measured on a copy of UITestAgentHarness whose tools are named `aws_browser_v1` 
 
 `agentcore/scripts/tighten_harness_config.py` writes `@{agentcore_browser}` / `@{agentcore_code_interpreter}` and resolves them per harness, because the configured names differ between deployments (`browser` in `app/ui-test-agent/deploy_harness.py`, `aws_browser_v1` on the live harness).
 
+The same script also manages two more fields:
+- **`systemPrompt`**, for a harness whose DESIRED entry sets it. Today that's the UI harness: its earlier 269-character
+  prompt plus one sentence pointing at the ui-testing skill's Shared-app safety rules. Change the prompt there, not
+  with a one-off `UpdateHarness`, so a later run keeps it.
+- **`hooks`**, only with `--hooks on|off` (the default `keep` never sends it):
+  - `UpdateHarness.hooks` replaces the whole list, `[]` removes every hook, and omitting it keeps them
+    (`harness-lifecycle-hooks.html`).
+  - `on` adds or replaces the `qa_tool_guard` hook from `agentcore/hooks/qa_tool_guard/qa_tool_guard_spec.json`, by
+    name, keeping every other live hook.
+  - `off` removes it, and needs `--allow-narrowing`. It needs `--allow-empty-hooks` too when it's the last hook.
+  - `--hooks` refuses below boto3 1.43.120 or when the SDK model lacks `UpdateHarness.hooks`.
+
 #### 3.11.4 `agentcore_browser` exposes 6 primitives, not a single name
 
 When wired via `agentCoreBrowser` config, the tool exposes these primitives to the agent (verified live):
@@ -703,7 +715,7 @@ For boto3, use `sts.get_caller_identity()["Account"]` — never hardcode.
 |---|---|
 | Idempotent setup script (CloudWatch logs delivery) | `agentcore/scripts/setup_observability.py` (PR #39) |
 | Programmatic harness update (memory attach) | `agentcore/scripts/attach_memory.py` (PR #40, fixed in PR #50, trinity-aware in PR #64) |
-| Programmatic harness update (allowedTools / maxTokens / tags) | `agentcore/scripts/tighten_harness_config.py` (PR #47) |
+| Programmatic harness update (allowedTools / limits / systemPrompt / hooks / tags) | `agentcore/scripts/tighten_harness_config.py` (PR #47; prompt and hooks in PR #100) |
 | Programmatic harness update (skills via git source) | `agentcore/scripts/wire_skills.py` (PR #51, extended in PR #55) |
 | Two-phase create + attach (memory) | `agentcore/scripts/create_bugfix_memory.py` (PR #54, trinity-aware in PR #64) |
 | **IAM grant for Memory data plane (post-Memory-wire)** | **`agentcore/scripts/grant_memory_access.py` (PR #61, importable function in PR #64)** |
