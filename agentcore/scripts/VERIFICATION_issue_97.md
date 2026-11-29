@@ -208,4 +208,36 @@ aws cloudformation describe-stacks --region us-west-2 --stack-name AgentCore-uit
 | Manual grants survive | The `agentcore deploy` updates the stack that owns the shared harness execution role. Afterwards, re-run feature-53's `owner-commands-feature53.sh verify-4` (`DenyHarnessLockWrites` still denies `locks/*`), and confirm the role's manual inline policies (`BrowserAccess`, `QaReportsS3Write`, `QaLoginSecretAccess`, …) are all still present |
 
 ## Results
-_Pending live._
+
+### 4a — live, 2026-11-29 (`deploy_harness.py` as merged in #98, `main@f98e75e`; Python 3.14.7, boto3 1.43.120)
+
+**4a PASS** — all three steps of the 4a plan above.
+
+| Step | Region | Result | Evidence |
+|---|---|---|---|
+| 1. Read-only run | us-east-1 | **PASS** | With `AWS_REGION` and `AWS_DEFAULT_REGION` unset, it printed `Region: us-east-1` (taken from `aws-targets.json`), then `already exists (UITestAgentHarness-zIefA987hf, READY); not creating a second one`, then `✅ Harness READY`, and exited 0. The harness ID was the same before and after. |
+| 2. Throwaway create, re-run, delete | us-west-2 | **PASS** | The baseline had 0 harnesses and 0 agent runtimes. The first run went `CREATING` → `READY` and exited 0, taking **237 s** to reach READY (inside the 900 s budget; the old 60 s poll would have reported a timeout here). The re-run printed `already exists … not creating a second one` and exited 0, leaving exactly one harness ID. `delete-harness` then removed the harness and its runtime within 216 s, after which `ListHarnessEndpoints` returned `ResourceNotFoundException`. |
+| 3. Failure path, role `…:role/does-not-exist` | us-west-2 | **PASS** | `CreateHarness` was refused synchronously (`ValidationException: Role validation failed …`). The script exited **5** (awsError), not 0, after 1 s, and nothing was created. |
+
+**What a create spawns, and what the delete removed** (CloudTrail management events, us-west-2):
+
+| Time (UTC) | Event | Caller |
+|---|---|---|
+| 11:39:54 | `CreateHarness` | the IAM user |
+| 11:39:54–55 | `CreateMemory`, `CreateAgentRuntime`, `CreateWorkloadIdentity` | invoked by bedrock-agentcore |
+| 11:44:42 | `DeleteHarness` | the IAM user |
+| 11:44:42–43 | `DeleteMemory`, `DeleteAgentRuntime` | invoked by bedrock-agentcore |
+| 11:47:57 | `DeleteWorkloadIdentity` | invoked by bedrock-agentcore |
+| 11:49:40 | `CreateHarness` (step 3) | the IAM user; `ValidationException` |
+
+**Final state of us-west-2:** 0 harnesses, 0 agent runtimes, 0 memories, 0 workload identities.
+
+**Cost:** the script never calls `InvokeHarness`, so no model tokens and no browser or code-interpreter sessions were used. The harness existed for 4 min 48 s (11:39:54–11:44:42). Billed cost wasn't measured, because Cost Explorer lags about 24 h.
+
+**Notes:**
+- A harness delete removes four resources, not one: the harness, its runtime, its managed memory, and a workload identity. The workload identity goes last, about 3 min after `DeleteHarness`. So a cleanup check should list all four, not only `ListHarnesses`.
+- Before the step 1 PASS, a first attempt exited **2** (badInput). The operator's zsh had mangled the role ARN, because `$A:role` applies zsh's `:r` modifier. The script refused the ARN before making any AWS call, which is the input check working as designed.
+
+### 4b — pending live
+
+`./deploy.sh` and the region the `agentcore deploy` stack lands in are not run yet. They're out of scope for this item.
