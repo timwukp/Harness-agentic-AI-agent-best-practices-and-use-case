@@ -1,0 +1,34 @@
+{
+  "$comment": "Single source for deploy_harness.py: which harness statuses end the wait, how long it waits, which inputs it refuses, and what it exits with. deploy_harness.py and test_deploy_harness.py both load this file; neither repeats these values.",
+  "specVersion": 1,
+  "status": {
+    "source": "botocore 1.43.120, data/bedrock-agentcore-control/2023-06-05/service-2.json, shape HarnessStatus (ListHarnesses returns it on each HarnessSummary)",
+    "enum": ["CREATING", "CREATE_FAILED", "UPDATING", "UPDATE_FAILED", "READY", "DELETING", "DELETE_FAILED"],
+    "ready": "READY",
+    "failed": ["CREATE_FAILED", "UPDATE_FAILED", "DELETE_FAILED", "DELETING"],
+    "pending": ["CREATING", "UPDATING"],
+    "notes": [
+      "ready and failed are the final states: the wait ends on them. DELETING is final here because a harness being deleted never becomes READY.",
+      "A status outside enum (a value added to the API later) is neither final nor pending: the wait keeps polling and prints a warning, so it can end READY, failed or timed out, never in a silent success."
+    ]
+  },
+  "poll": {
+    "intervalSeconds": 10,
+    "timeoutSeconds": 900,
+    "basis": "update_harness on a copy of UITestAgentHarness took 223-238 s to reach READY (6 updates, 2026-11-27; agentcore/scripts/tighten_harness_config.py). A harness endpoint build was reported at about 4 min (not measured in this repo). How long a create takes has not been measured here. The old wait (30 polls x 2 s = 60 s) gave up on every create slower than that and still exited 0. 900 s is 3.8x the slowest measured update; a timeout is reported, and re-running the same command keeps waiting without creating a second harness."
+  },
+  "targets": {
+    "file": "agentcore/aws-targets.json",
+    "regionPattern": "^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$",
+    "rule": "The default --region is the one region that every target in this file names (agentcore/cdk/bin/cdk.ts builds each stack's env from it). An unreadable file, an empty list, targets that name more than one region, or a region that does not match regionPattern is refused as badInput."
+  },
+  "roleArnPattern": "^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role/.+$",
+  "roleArnPatternSource": "botocore 1.43.120, same file, shape RoleArn (anchored here)",
+  "exitCodes": {
+    "ready": {"code": 0, "when": "the harness is READY (created now, or already there)"},
+    "badInput": {"code": 2, "when": "refused before any AWS call: bad arguments, bad --role-arn or --region, or agentcore/aws-targets.json unreadable or ambiguous"},
+    "failed": {"code": 3, "when": "the harness reached a failed state (CREATE_FAILED, UPDATE_FAILED, DELETE_FAILED) or is DELETING"},
+    "timeout": {"code": 4, "when": "the harness was still pending (or not yet listed) when poll.timeoutSeconds passed"},
+    "awsError": {"code": 5, "when": "an AWS call raised (credentials, permissions, throttling, a missing SDK)"}
+  }
+}

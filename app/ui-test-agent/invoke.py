@@ -25,7 +25,7 @@ def invoke_test_agent(
     target_url: str,
     test_suite: str,
     test_cases: list[str],
-    region: str = "us-west-2",
+    region: str = "us-east-1",
     repository_url: str | None = None,
     branch: str | None = None,
 ) -> dict | None:
@@ -216,7 +216,7 @@ if __name__ == "__main__":
     parser.add_argument("--url", required=True, help="Target URL to test")
     parser.add_argument("--test-suite", default="regression", help="Test suite name")
     parser.add_argument("--test-cases", nargs="+", required=True, help="List of test case descriptions")
-    parser.add_argument("--region", default="us-west-2", help="AWS region")
+    parser.add_argument("--region", default="us-east-1", help="AWS region (agentcore/aws-targets.json's)")
     parser.add_argument("--repo", default=None, help="Git repository URL (for fix agent)")
     parser.add_argument("--branch", default=None, help="Git branch being tested")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
