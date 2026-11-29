@@ -1329,6 +1329,335 @@
     "guardDecisions": 1,
     "denies": {}
    }
+  },
+  {
+   "id": "multi-cycle-complete",
+   "why": "a real loop's shape (tool_use + metadata, guard decisions, tool_result, end_turn + metadata): every call decided",
+   "events": [
+    {
+     "messageStart": {
+      "role": "assistant"
+     }
+    },
+    {
+     "contentBlockStart": {
+      "contentBlockIndex": 0,
+      "start": {
+       "toolUse": {
+        "toolUseId": "tooluse_m01",
+        "name": "browser"
+       }
+      }
+     }
+    },
+    {
+     "contentBlockDelta": {
+      "contentBlockIndex": 0,
+      "delta": {
+       "toolUse": {
+        "input": "{}"
+       }
+      }
+     }
+    },
+    {
+     "contentBlockStop": {
+      "contentBlockIndex": 0
+     }
+    },
+    {
+     "contentBlockStart": {
+      "contentBlockIndex": 1,
+      "start": {
+       "toolUse": {
+        "toolUseId": "tooluse_m02",
+        "name": "browser"
+       }
+      }
+     }
+    },
+    {
+     "contentBlockDelta": {
+      "contentBlockIndex": 1,
+      "delta": {
+       "toolUse": {
+        "input": "{}"
+       }
+      }
+     }
+    },
+    {
+     "contentBlockStop": {
+      "contentBlockIndex": 1
+     }
+    },
+    {
+     "messageStop": {
+      "stopReason": "tool_use"
+     }
+    },
+    {
+     "metadata": {
+      "usage": {
+       "inputTokens": 1,
+       "outputTokens": 1
+      }
+     }
+    },
+    {
+     "hookEvent": {
+      "hookEventId": "00000000-0000-4000-9000-e00000000901",
+      "name": "qa_tool_guard",
+      "type": "before_tool_call",
+      "decision": "allow",
+      "reason": "A00: allowed"
+     }
+    },
+    {
+     "hookEvent": {
+      "hookEventId": "00000000-0000-4000-9000-e00000000902",
+      "name": "qa_tool_guard",
+      "type": "before_tool_call",
+      "decision": "allow",
+      "reason": "A00: allowed"
+     }
+    },
+    {
+     "messageStart": {
+      "role": "user"
+     }
+    },
+    {
+     "contentBlockStart": {
+      "contentBlockIndex": 0,
+      "start": {}
+     }
+    },
+    {
+     "contentBlockDelta": {
+      "contentBlockIndex": 0,
+      "delta": {
+       "toolResult": {
+        "toolUseId": "tooluse_m01"
+       }
+      }
+     }
+    },
+    {
+     "contentBlockStop": {
+      "contentBlockIndex": 0
+     }
+    },
+    {
+     "contentBlockStart": {
+      "contentBlockIndex": 1,
+      "start": {}
+     }
+    },
+    {
+     "contentBlockDelta": {
+      "contentBlockIndex": 1,
+      "delta": {
+       "toolResult": {
+        "toolUseId": "tooluse_m02"
+       }
+      }
+     }
+    },
+    {
+     "contentBlockStop": {
+      "contentBlockIndex": 1
+     }
+    },
+    {
+     "messageStop": {
+      "stopReason": "tool_result"
+     }
+    },
+    {
+     "messageStart": {
+      "role": "assistant"
+     }
+    },
+    {
+     "contentBlockStart": {
+      "contentBlockIndex": 0,
+      "start": {
+       "toolUse": {
+        "toolUseId": "tooluse_m03",
+        "name": "shell"
+       }
+      }
+     }
+    },
+    {
+     "contentBlockDelta": {
+      "contentBlockIndex": 0,
+      "delta": {
+       "toolUse": {
+        "input": "{}"
+       }
+      }
+     }
+    },
+    {
+     "contentBlockStop": {
+      "contentBlockIndex": 0
+     }
+    },
+    {
+     "messageStop": {
+      "stopReason": "tool_use"
+     }
+    },
+    {
+     "metadata": {
+      "usage": {
+       "inputTokens": 1,
+       "outputTokens": 1
+      }
+     }
+    },
+    {
+     "hookEvent": {
+      "hookEventId": "00000000-0000-4000-9000-e00000000903",
+      "name": "qa_tool_guard",
+      "type": "before_tool_call",
+      "decision": "allow",
+      "reason": "A00: allowed"
+     }
+    },
+    {
+     "messageStart": {
+      "role": "user"
+     }
+    },
+    {
+     "contentBlockStart": {
+      "contentBlockIndex": 0,
+      "start": {}
+     }
+    },
+    {
+     "contentBlockDelta": {
+      "contentBlockIndex": 0,
+      "delta": {
+       "toolResult": {
+        "toolUseId": "tooluse_m03"
+       }
+      }
+     }
+    },
+    {
+     "contentBlockStop": {
+      "contentBlockIndex": 0
+     }
+    },
+    {
+     "messageStop": {
+      "stopReason": "tool_result"
+     }
+    },
+    {
+     "messageStart": {
+      "role": "assistant"
+     }
+    },
+    {
+     "contentBlockStart": {
+      "contentBlockIndex": 0,
+      "start": {}
+     }
+    },
+    {
+     "contentBlockDelta": {
+      "contentBlockIndex": 0,
+      "delta": {
+       "text": "report"
+      }
+     }
+    },
+    {
+     "contentBlockStop": {
+      "contentBlockIndex": 0
+     }
+    },
+    {
+     "messageStop": {
+      "stopReason": "end_turn"
+     }
+    },
+    {
+     "metadata": {
+      "usage": {
+       "inputTokens": 1,
+       "outputTokens": 1
+      }
+     }
+    }
+   ],
+   "expect": {
+    "readonly": "ok",
+    "toolCalls": 3,
+    "guardDecisions": 3,
+    "denies": {}
+   }
+  },
+  {
+   "id": "cut-after-tool-use",
+   "why": "stream cut right after a model turn ended tool_use + metadata: the call was requested but never decided (nor ended)",
+   "events": [
+    {
+     "messageStart": {
+      "role": "assistant"
+     }
+    },
+    {
+     "contentBlockStart": {
+      "contentBlockIndex": 0,
+      "start": {
+       "toolUse": {
+        "toolUseId": "tooluse_c01",
+        "name": "browser"
+       }
+      }
+     }
+    },
+    {
+     "contentBlockDelta": {
+      "contentBlockIndex": 0,
+      "delta": {
+       "toolUse": {
+        "input": "{}"
+       }
+      }
+     }
+    },
+    {
+     "contentBlockStop": {
+      "contentBlockIndex": 0
+     }
+    },
+    {
+     "messageStop": {
+      "stopReason": "tool_use"
+     }
+    },
+    {
+     "metadata": {
+      "usage": {
+       "inputTokens": 1,
+       "outputTokens": 1
+      }
+     }
+    }
+   ],
+   "expect": {
+    "readonly": "unobserved",
+    "toolCalls": 1,
+    "guardDecisions": 0,
+    "denies": {}
+   }
   }
  ]
 }
