@@ -1,0 +1,86 @@
+{
+  "spec": "harness-release",
+  "version": 1,
+  "purpose": "Make a UI QA run reproducible: a pinned harness version behind a named endpoint, with a skill whose content can't change under its URI. Read by publish_skill.py and promote_harness.py.",
+  "sources": [
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-versioning.html",
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-skills.html",
+    "https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_HarnessSkillS3Source.html",
+    "botocore 1.43.120 bedrock-agentcore-control: CreateHarnessEndpoint / UpdateHarnessEndpoint / GetHarnessEndpoint / ListHarnessVersions; HarnessEndpoint {status, liveVersion, targetVersion, description <= 256}; HarnessSkillS3Source {uri}"
+  ],
+  "minBoto3": "1.43.120",
+  "harnesses": {
+    "UITestAgentHarness": {
+      "skill": "ui-testing",
+      "skillDir": "app/ui-test-agent/skills/ui-testing"
+    }
+  },
+  "endpoints": {
+    "canary": "canary",
+    "live": "live",
+    "namePattern": "^[a-zA-Z][a-zA-Z0-9_]{0,47}$"
+  },
+  "endpointStates": {
+    "ready": [
+      "READY"
+    ],
+    "pending": [
+      "CREATING",
+      "UPDATING"
+    ],
+    "failed": [
+      "CREATE_FAILED",
+      "UPDATE_FAILED",
+      "DELETING",
+      "DELETE_FAILED"
+    ]
+  },
+  "versionPattern": "^[1-9][0-9]{0,4}$",
+  "poll": {
+    "intervalSeconds": 15,
+    "timeoutSeconds": 900,
+    "$comment": "an endpoint build is about 4 minutes on platform V2"
+  },
+  "liveDescription": {
+    "format": "live v{version}; previous v{previous}; by {by}",
+    "noPrevious": "live v{version}; previous none; by {by}",
+    "parse": "^live v(?P<version>[1-9][0-9]{0,4}); previous (?:v(?P<previous>[1-9][0-9]{0,4})|none); by .{1,128}$",
+    "$comment": "Rollback reads the previous liveVersion from the live endpoint itself, not from a local file that could be lost or stale."
+  },
+  "skills": {
+    "bucketTemplate": "harness-skills-{account}-{region}",
+    "prefixTemplate": "skills/{skill}/{tree}/",
+    "uriTemplate": "s3://{bucket}/skills/{skill}/{tree}/",
+    "treeHash": {
+      "algorithm": "sha256",
+      "entry": "{path}\u0000{sha256}\n",
+      "order": "path, ascending by UTF-8 bytes",
+      "path": "relative to the skill directory, '/'-separated",
+      "$comment": "Every regular file counts; a symlink, a non-regular file or an empty directory refuses. The hash names the prefix, so the prefix names the content."
+    },
+    "required": [
+      "SKILL.md"
+    ],
+    "frontmatterName": "^name:\\s*(\\S+)\\s*$",
+    "maxBytes": 1073741824,
+    "constraint": "The harness execution role must not be able to write here: it runs the agent's shell. Use a separate bucket where it has only s3:GetObject and s3:ListBucket (owner IAM item)."
+  },
+  "canaryReport": {
+    "$comment": "promote's evidence that the canary QA run tested the agent configuration (review M1). A FAIL with real app findings is still a valid canary: it tests the agent, not the app.",
+    "overallNot": [
+      "UNKNOWN"
+    ],
+    "everyPass": {
+      "readonly": "ok",
+      "persona_check": "ok"
+    },
+    "minPagesTested": 3,
+    "qualifier": "canary",
+    "harnessVersion": "must be recorded (not null) and equal the version being promoted"
+  },
+  "pinnedSkill": {
+    "$comment": "promote refuses a version whose skills are not all content-addressed S3 prefixes, each verified against its tree hash (review M2). A Git skill is re-fetched from the default branch every session.",
+    "uriPattern": "^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/skills/[^/]+/[0-9a-f]{64}/$",
+    "atLeast": 1
+  }
+}
