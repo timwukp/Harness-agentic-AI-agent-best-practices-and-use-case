@@ -250,8 +250,10 @@ memory = {
 # Option A: path source (local file in container; useful for custom-image deployments)
 {"path": {"path": "/skills/ui-testing"}}
 
-# Option B: s3 source (object in S3 bucket)
-{"s3": {"bucket": "my-bucket", "prefix": "skills/ui-testing", "versionId": "..."}}
+# Option B: s3 source (a skill DIRECTORY prefix: SKILL.md plus optional scripts/, references/, assets/)
+{"s3": {"uri": "s3://my-bucket/skills/ui-testing/<tree-sha256>/"}}
+# (Corrected 2026-11-28: the shape is HarnessSkillS3Source {uri} in both botocore 1.43.67 and 1.43.120; there is
+#  no bucket / prefix / versionId member. Fetched with the EXECUTION role: it needs s3:GetObject + s3:ListBucket.)
 
 # Option C: git source (path inside a GitHub repo at default branch)
 {"git": {
@@ -268,6 +270,29 @@ memory = {
 - Forking a private branch for testing won't work; the SKILL.md must be on the default branch first.
 
 Verified via schema introspection (§7.1) in PR #51 / #55.
+
+**Pinning a skill (WS3, 2026-11-28).** A Git skill is re-fetched from the default branch for every new session, and a
+named endpoint does not change that. So neither a harness version nor an endpoint pins a Git skill's content. To pin
+it:
+- publish the skill to a content-addressed S3 prefix with `agentcore/scripts/publish_skill.py`. The prefix is named
+  by the sha256 of the skill's file tree; each object is written with `IfNoneMatch='*'`, and the whole tree is read
+  back before the URI is printed;
+- point the harness's `skills` at that URI, which makes a new version;
+- move the endpoints with `agentcore/scripts/promote_harness.py`: `canary`, then the canary QA run, then `promote`
+  (and `rollback`). `promote` refuses unless:
+  - `--canary-report` is that run's qa-report.json: it ran against `canary`, its overall isn't UNKNOWN, every pass is
+    read-only and the right persona, it tested at least the spec's page floor, and its recorded `harnessVersion` is the
+    version being promoted (a report without one refuses);
+  - every skill of the version is a content-addressed S3 prefix that re-hashes to its own name.
+
+The bucket must be one the execution role can **read but not write**: the agent's shell runs with that role, so a
+writable skill prefix is a poisoning path into every later session. Invoke-time `skills` override the harness's by
+name, so callers must not send them. Rules: `agentcore/scripts/harness_release_spec.json`.
+
+**Endpoints (verified against botocore 1.43.120):**
+- Create/Update/GetHarnessEndpoint return `{status, liveVersion, targetVersion, description <= 256, failureReason}`.
+- The statuses are CREATING, UPDATING, READY, CREATE_FAILED, UPDATE_FAILED, DELETING and DELETE_FAILED.
+- A move is done only when the endpoint is READY *and* `liveVersion` equals the version asked for. The 200 isn't it.
 
 ### 3.3 CloudWatch Logs Delivery for AgentCore
 
@@ -338,7 +363,7 @@ Management-plane CRUD (CreateHarness, UpdateMemory, etc.) lives in **boto3** und
 
 ### 3.8 SKILL.md must have YAML frontmatter (`name` + `description`)
 
-A `SKILL.md` file referenced by `skills[].git.path`, `skills[].path.path`, or `skills[].s3.prefix` MUST start with a YAML frontmatter block:
+A `SKILL.md` file referenced by `skills[].git.path`, `skills[].path.path`, or `skills[].s3.uri` (the directory it names) MUST start with a YAML frontmatter block:
 
 ````markdown
 ---
