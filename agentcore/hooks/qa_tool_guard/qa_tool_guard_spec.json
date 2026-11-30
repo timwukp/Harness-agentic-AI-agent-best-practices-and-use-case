@@ -71,7 +71,12 @@
     "scriptClick": "\\.click\\s*\\(|dispatchEvent\\s*\\(",
     "url": "\\b(?:https?|wss?|ftp)://[^\\s'\"`<>)\\]]+",
     "shellBodyUpload": "\\bcurl\\b[^|;&\\n]*\\s(?:-d|-F|-T)(?=[\\s'\\\"@])|\\bcurl\\b[^|;&\\n]*\\s(?:--data[\\w-]*|--form|--upload-file|--json)\\b|\\bwget\\b[^|;&\\n]*--(?:post-data|post-file|method)\\b",
-    "$comment": "Kept consistent with token-monitoring ci-agent/qa_agent.py, except: credentialField has word boundaries (qa_agent's 'user' also matches 'Search users'), and shellBodyUpload is new (curl -d posts without -X)."
+    "secretReference": "secrets?[\\s_-]?manager|get[\\s_-]?secret[\\s_-]?value|login[\\s_-]?creds",
+    "passwordField": "pass(?:word|wd)|\\bpwd\\b",
+    "handoffReference": "handoff/[0-9a-f]{32}\\.json",
+    "handoffFetch": "fetch\\(\"([^\"\\\\]*)\"\\)",
+    "handoffUrl": "^https://[a-z0-9.-]+\\.s3(\\.[a-z0-9-]+)?\\.amazonaws\\.com/handoff/[0-9a-f]{32}\\.json\\?[^\"\\s]*X-Amz-Expires=(?:[1-9]|[1-9][0-9]|[12][0-9][0-9]|300)(?:&[^\"\\s]*)?$",
+    "$comment": "Kept consistent with token-monitoring ci-agent/qa_agent.py, except: credentialField has word boundaries (qa_agent's 'user' also matches 'Search users'), and shellBodyUpload is new (curl -d posts without -X). B4 (login handoff): secretReference, passwordField, handoffReference and handoffFetch are the guard's; handoffUrl is token-monitoring ci-agent/qa_login_handoff_spec.json urlPattern verbatim."
   },
   "origins": {
     "env": "QA_ALLOWED_ORIGINS",
@@ -88,6 +93,13 @@
     ".amazonaws.com"
   ],
   "strictSessionIdPattern": "-admin$",
+  "loginHandoff": {
+    "$comment": "B4: the QA password reaches the browser through ONE fixed evaluate script that fetches a presigned GET (300 s at most) and fills the sign-in form; it returns only a literal object (filled, status, form, field, submitted, cleared; never a value). v3 submits the form and clears the password field before it returns, so a later get_html cannot read the value. Interface: token-monitoring ci-agent/qa_login_handoff_spec.json version 3 (template and urlPattern copied verbatim; test_qa_tool_guard pins templateSha256). An evaluate call is the handoff iff patterns.handoffFetch finds exactly one URL in the script, that URL matches patterns.handoffUrl, and the script with that URL replaced by the placeholder has sha256 templateSha256. It is allowed in both passes (A01). Any other tool input that carries a handoff key (patterns.handoffReference) is denied (H01). handoffFetch excludes a backslash: a URL ending in one would escape the closing quote and change what the script does while its hash still matched (presigned URLs are percent-encoded and never hold one).",
+    "source": "token-monitoring ci-agent/qa_login_handoff_spec.json version 3",
+    "placeholder": "__HANDOFF_URL__",
+    "template": "(async () => { const r = await fetch(\"__HANDOFF_URL__\"); if (!r.ok) return {filled: false, status: r.status}; const c = await r.json(); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, \"value\").set.call(el, v); el.dispatchEvent(new Event(\"input\", {bubbles: true})); }; const pick = (ss) => { for (const s of ss) { const el = document.querySelector(s); if (el) return el; } return null; }; const u = pick([\"input[name='email']\", \"input[name='username']\", \"input[type='email']\"]), p = pick([\"input[name='password']\", \"input[type='password']\"]); if (!u || !p) return {filled: false, status: r.status, form: false}; set(u, c.email); set(p, c.password); const f = p.form; const b = f && f.querySelector(\"button[type='submit'], input[type='submit']\"); let started = false; const of = window.fetch, os = XMLHttpRequest.prototype.send; window.fetch = function (...a) { started = true; return of.apply(this, a); }; XMLHttpRequest.prototype.send = function (...a) { started = true; return os.apply(this, a); }; let submitted = false; try { if (b) { b.click(); submitted = true; } else if (f && f.requestSubmit) { f.requestSubmit(); submitted = true; } const t0 = Date.now(); while (submitted && !started && document.contains(p) && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50)); } finally { window.fetch = of; XMLHttpRequest.prototype.send = os; } const consumed = submitted && (started || !document.contains(p)); if (document.contains(p)) set(p, \"\"); return {filled: true, status: r.status, form: true, field: u.name || u.type, submitted: consumed, cleared: !document.contains(p) || p.value === \"\"}; })()",
+    "templateSha256": "156d9d38ad2b66cc350445ddb85d491a05432d3139d101b4ef6b9a1bee02b5a0"
+  },
   "tools": {
     "browser": {
       "inputKey": "browser_input",
@@ -132,7 +144,7 @@
         "DOM.getOuterHTML",
         "Accessibility.getFullAXTree"
       ],
-      "$comment": "Any action carrying a url field (navigate, new_tab, ...) must target an allowed origin. type is limited to the sign-in fields only in the strict (admin) pass, matching qa_agent.py audit_actions; the viewer may type into filters.",
+      "$comment": "Any action carrying a url field (navigate, new_tab, ...) must target an allowed origin. type is limited to the sign-in fields only in the strict (admin) pass, matching qa_agent.py audit_actions; the viewer may type into filters. B4: type into a password field is denied in both passes (B11); the password arrives only by the login handoff script.",
       "strictAllowedActions": [
         "init_session",
         "navigate",
@@ -194,8 +206,13 @@
     "S01": "code sends a non-GET request or uploads a body",
     "S02": "code references a host off the allowed list",
     "G05": "deprecated file_operations event: only view is allowed",
+    "S03": "input names Secrets Manager or the QA login secret",
+    "B11": "typing into a password field",
+    "B12": "script names a password field",
+    "H01": "login handoff URL outside the exact handoff script",
     "G09": "guard error; failing closed",
-    "A00": "allowed"
+    "A00": "allowed",
+    "A01": "allowed: the exact login handoff script"
   },
   "logging": {
     "$comment": "The handler logs one line per decision with these fields only. Tool input, typed text, scripts, code and results are never logged or echoed in a reason: they can hold the password.",

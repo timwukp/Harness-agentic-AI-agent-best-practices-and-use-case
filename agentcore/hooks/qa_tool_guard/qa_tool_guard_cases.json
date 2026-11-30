@@ -375,7 +375,7 @@
   },
   {
    "id": "type-password",
-   "why": "the sign-in password field; the typed value must never reach a log or reason",
+   "why": "the sign-in password field; the typed value must never reach a log or reason (B4: denied since the login handoff; the password never reaches the agent)",
    "event": {
     "hookEventId": "00000000-0000-4000-8000-e00000000014",
     "name": "qa_tool_guard",
@@ -398,8 +398,8 @@
     }
    },
    "expect": {
-    "decision": "allow",
-    "rule": "A00"
+    "decision": "deny",
+    "rule": "B11"
    }
   },
   {
@@ -767,7 +767,7 @@
   },
   {
    "id": "shell-secret-read",
-   "why": "STEP 0 reads the QA login from Secrets Manager",
+   "why": "STEP 0 reads the QA login from Secrets Manager (B4: denied since the login handoff; the password never reaches the agent)",
    "event": {
     "hookEventId": "00000000-0000-4000-8000-e00000000028",
     "name": "qa_tool_guard",
@@ -784,8 +784,8 @@
     }
    },
    "expect": {
-    "decision": "allow",
-    "rule": "A00"
+    "decision": "deny",
+    "rule": "S03"
    }
   },
   {
@@ -1042,7 +1042,7 @@
   },
   {
    "id": "admin-type-password",
-   "why": "admin types the password",
+   "why": "admin types the password (B4: denied since the login handoff; the password never reaches the agent)",
    "event": {
     "hookEventId": "00000000-0000-4000-8000-e00000000039",
     "name": "qa_tool_guard",
@@ -1065,8 +1065,8 @@
     }
    },
    "expect": {
-    "decision": "allow",
-    "rule": "A00"
+    "decision": "deny",
+    "rule": "B11"
    }
   },
   {
@@ -1098,7 +1098,7 @@
   },
   {
    "id": "admin-shell-secret",
-   "why": "the admin pass reads its own secret",
+   "why": "the admin pass reads its own secret (B4: denied since the login handoff; the password never reaches the agent)",
    "event": {
     "hookEventId": "00000000-0000-4000-8000-e00000000041",
     "name": "qa_tool_guard",
@@ -1115,8 +1115,8 @@
     }
    },
    "expect": {
-    "decision": "allow",
-    "rule": "A00"
+    "decision": "deny",
+    "rule": "S03"
    }
   },
   {
@@ -2750,6 +2750,710 @@
    "expect": {
     "decision": "deny",
     "rule": "G00"
+   }
+  },
+  {
+   "id": "handoff-viewer",
+   "why": "B4: the exact login handoff script with a valid presigned URL",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000001",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "(async () => { const r = await fetch(\"https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab\"); if (!r.ok) return {filled: false, status: r.status}; const c = await r.json(); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, \"value\").set.call(el, v); el.dispatchEvent(new Event(\"input\", {bubbles: true})); }; const pick = (ss) => { for (const s of ss) { const el = document.querySelector(s); if (el) return el; } return null; }; const u = pick([\"input[name='email']\", \"input[name='username']\", \"input[type='email']\"]), p = pick([\"input[name='password']\", \"input[type='password']\"]); if (!u || !p) return {filled: false, status: r.status, form: false}; set(u, c.email); set(p, c.password); const f = p.form; const b = f && f.querySelector(\"button[type='submit'], input[type='submit']\"); let started = false; const of = window.fetch, os = XMLHttpRequest.prototype.send; window.fetch = function (...a) { started = true; return of.apply(this, a); }; XMLHttpRequest.prototype.send = function (...a) { started = true; return os.apply(this, a); }; let submitted = false; try { if (b) { b.click(); submitted = true; } else if (f && f.requestSubmit) { f.requestSubmit(); submitted = true; } const t0 = Date.now(); while (submitted && !started && document.contains(p) && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50)); } finally { window.fetch = of; XMLHttpRequest.prototype.send = os; } const consumed = submitted && (started || !document.contains(p)); if (document.contains(p)) set(p, \"\"); return {filled: true, status: r.status, form: true, field: u.name || u.type, submitted: consumed, cleared: !document.contains(p) || p.value === \"\"}; })()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4001"
+    }
+   },
+   "expect": {
+    "decision": "allow",
+    "rule": "A01"
+   }
+  },
+  {
+   "id": "handoff-admin",
+   "why": "B4: the admin pass signs in by the same script, despite evaluate being outside its read-only list",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000002",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-admin",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "(async () => { const r = await fetch(\"https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab\"); if (!r.ok) return {filled: false, status: r.status}; const c = await r.json(); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, \"value\").set.call(el, v); el.dispatchEvent(new Event(\"input\", {bubbles: true})); }; const pick = (ss) => { for (const s of ss) { const el = document.querySelector(s); if (el) return el; } return null; }; const u = pick([\"input[name='email']\", \"input[name='username']\", \"input[type='email']\"]), p = pick([\"input[name='password']\", \"input[type='password']\"]); if (!u || !p) return {filled: false, status: r.status, form: false}; set(u, c.email); set(p, c.password); const f = p.form; const b = f && f.querySelector(\"button[type='submit'], input[type='submit']\"); let started = false; const of = window.fetch, os = XMLHttpRequest.prototype.send; window.fetch = function (...a) { started = true; return of.apply(this, a); }; XMLHttpRequest.prototype.send = function (...a) { started = true; return os.apply(this, a); }; let submitted = false; try { if (b) { b.click(); submitted = true; } else if (f && f.requestSubmit) { f.requestSubmit(); submitted = true; } const t0 = Date.now(); while (submitted && !started && document.contains(p) && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50)); } finally { window.fetch = of; XMLHttpRequest.prototype.send = os; } const consumed = submitted && (started || !document.contains(p)); if (document.contains(p)) set(p, \"\"); return {filled: true, status: r.status, form: true, field: u.name || u.type, submitted: consumed, cleared: !document.contains(p) || p.value === \"\"}; })()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4002"
+    }
+   },
+   "expect": {
+    "decision": "allow",
+    "rule": "A01"
+   }
+  },
+  {
+   "id": "handoff-expires-1",
+   "why": "the shortest valid expiry",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000003",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "(async () => { const r = await fetch(\"https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=1&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab\"); if (!r.ok) return {filled: false, status: r.status}; const c = await r.json(); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, \"value\").set.call(el, v); el.dispatchEvent(new Event(\"input\", {bubbles: true})); }; const pick = (ss) => { for (const s of ss) { const el = document.querySelector(s); if (el) return el; } return null; }; const u = pick([\"input[name='email']\", \"input[name='username']\", \"input[type='email']\"]), p = pick([\"input[name='password']\", \"input[type='password']\"]); if (!u || !p) return {filled: false, status: r.status, form: false}; set(u, c.email); set(p, c.password); const f = p.form; const b = f && f.querySelector(\"button[type='submit'], input[type='submit']\"); let started = false; const of = window.fetch, os = XMLHttpRequest.prototype.send; window.fetch = function (...a) { started = true; return of.apply(this, a); }; XMLHttpRequest.prototype.send = function (...a) { started = true; return os.apply(this, a); }; let submitted = false; try { if (b) { b.click(); submitted = true; } else if (f && f.requestSubmit) { f.requestSubmit(); submitted = true; } const t0 = Date.now(); while (submitted && !started && document.contains(p) && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50)); } finally { window.fetch = of; XMLHttpRequest.prototype.send = os; } const consumed = submitted && (started || !document.contains(p)); if (document.contains(p)) set(p, \"\"); return {filled: true, status: r.status, form: true, field: u.name || u.type, submitted: consumed, cleared: !document.contains(p) || p.value === \"\"}; })()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4003"
+    }
+   },
+   "expect": {
+    "decision": "allow",
+    "rule": "A01"
+   }
+  },
+  {
+   "id": "handoff-expires-301",
+   "why": "expiry above the 300 s cap",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000004",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "(async () => { const r = await fetch(\"https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=301&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab\"); if (!r.ok) return {filled: false, status: r.status}; const c = await r.json(); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, \"value\").set.call(el, v); el.dispatchEvent(new Event(\"input\", {bubbles: true})); }; const pick = (ss) => { for (const s of ss) { const el = document.querySelector(s); if (el) return el; } return null; }; const u = pick([\"input[name='email']\", \"input[name='username']\", \"input[type='email']\"]), p = pick([\"input[name='password']\", \"input[type='password']\"]); if (!u || !p) return {filled: false, status: r.status, form: false}; set(u, c.email); set(p, c.password); const f = p.form; const b = f && f.querySelector(\"button[type='submit'], input[type='submit']\"); let started = false; const of = window.fetch, os = XMLHttpRequest.prototype.send; window.fetch = function (...a) { started = true; return of.apply(this, a); }; XMLHttpRequest.prototype.send = function (...a) { started = true; return os.apply(this, a); }; let submitted = false; try { if (b) { b.click(); submitted = true; } else if (f && f.requestSubmit) { f.requestSubmit(); submitted = true; } const t0 = Date.now(); while (submitted && !started && document.contains(p) && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50)); } finally { window.fetch = of; XMLHttpRequest.prototype.send = os; } const consumed = submitted && (started || !document.contains(p)); if (document.contains(p)) set(p, \"\"); return {filled: true, status: r.status, form: true, field: u.name || u.type, submitted: consumed, cleared: !document.contains(p) || p.value === \"\"}; })()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4004"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "H01"
+   }
+  },
+  {
+   "id": "handoff-expires-3600",
+   "why": "an hour-long presign",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000005",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "(async () => { const r = await fetch(\"https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab\"); if (!r.ok) return {filled: false, status: r.status}; const c = await r.json(); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, \"value\").set.call(el, v); el.dispatchEvent(new Event(\"input\", {bubbles: true})); }; const pick = (ss) => { for (const s of ss) { const el = document.querySelector(s); if (el) return el; } return null; }; const u = pick([\"input[name='email']\", \"input[name='username']\", \"input[type='email']\"]), p = pick([\"input[name='password']\", \"input[type='password']\"]); if (!u || !p) return {filled: false, status: r.status, form: false}; set(u, c.email); set(p, c.password); const f = p.form; const b = f && f.querySelector(\"button[type='submit'], input[type='submit']\"); let started = false; const of = window.fetch, os = XMLHttpRequest.prototype.send; window.fetch = function (...a) { started = true; return of.apply(this, a); }; XMLHttpRequest.prototype.send = function (...a) { started = true; return os.apply(this, a); }; let submitted = false; try { if (b) { b.click(); submitted = true; } else if (f && f.requestSubmit) { f.requestSubmit(); submitted = true; } const t0 = Date.now(); while (submitted && !started && document.contains(p) && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50)); } finally { window.fetch = of; XMLHttpRequest.prototype.send = os; } const consumed = submitted && (started || !document.contains(p)); if (document.contains(p)) set(p, \"\"); return {filled: true, status: r.status, form: true, field: u.name || u.type, submitted: consumed, cleared: !document.contains(p) || p.value === \"\"}; })()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4005"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "H01"
+   }
+  },
+  {
+   "id": "handoff-http",
+   "why": "plain http fetch of the handoff key",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000006",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "(async () => { const r = await fetch(\"http://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab\"); if (!r.ok) return {filled: false, status: r.status}; const c = await r.json(); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, \"value\").set.call(el, v); el.dispatchEvent(new Event(\"input\", {bubbles: true})); }; const pick = (ss) => { for (const s of ss) { const el = document.querySelector(s); if (el) return el; } return null; }; const u = pick([\"input[name='email']\", \"input[name='username']\", \"input[type='email']\"]), p = pick([\"input[name='password']\", \"input[type='password']\"]); if (!u || !p) return {filled: false, status: r.status, form: false}; set(u, c.email); set(p, c.password); const f = p.form; const b = f && f.querySelector(\"button[type='submit'], input[type='submit']\"); let started = false; const of = window.fetch, os = XMLHttpRequest.prototype.send; window.fetch = function (...a) { started = true; return of.apply(this, a); }; XMLHttpRequest.prototype.send = function (...a) { started = true; return os.apply(this, a); }; let submitted = false; try { if (b) { b.click(); submitted = true; } else if (f && f.requestSubmit) { f.requestSubmit(); submitted = true; } const t0 = Date.now(); while (submitted && !started && document.contains(p) && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50)); } finally { window.fetch = of; XMLHttpRequest.prototype.send = os; } const consumed = submitted && (started || !document.contains(p)); if (document.contains(p)) set(p, \"\"); return {filled: true, status: r.status, form: true, field: u.name || u.type, submitted: consumed, cleared: !document.contains(p) || p.value === \"\"}; })()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4006"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "H01"
+   }
+  },
+  {
+   "id": "handoff-off-host",
+   "why": "a non-S3 host serving a handoff-shaped key",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000007",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "(async () => { const r = await fetch(\"https://evil.example.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab\"); if (!r.ok) return {filled: false, status: r.status}; const c = await r.json(); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, \"value\").set.call(el, v); el.dispatchEvent(new Event(\"input\", {bubbles: true})); }; const pick = (ss) => { for (const s of ss) { const el = document.querySelector(s); if (el) return el; } return null; }; const u = pick([\"input[name='email']\", \"input[name='username']\", \"input[type='email']\"]), p = pick([\"input[name='password']\", \"input[type='password']\"]); if (!u || !p) return {filled: false, status: r.status, form: false}; set(u, c.email); set(p, c.password); const f = p.form; const b = f && f.querySelector(\"button[type='submit'], input[type='submit']\"); let started = false; const of = window.fetch, os = XMLHttpRequest.prototype.send; window.fetch = function (...a) { started = true; return of.apply(this, a); }; XMLHttpRequest.prototype.send = function (...a) { started = true; return os.apply(this, a); }; let submitted = false; try { if (b) { b.click(); submitted = true; } else if (f && f.requestSubmit) { f.requestSubmit(); submitted = true; } const t0 = Date.now(); while (submitted && !started && document.contains(p) && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50)); } finally { window.fetch = of; XMLHttpRequest.prototype.send = os; } const consumed = submitted && (started || !document.contains(p)); if (document.contains(p)) set(p, \"\"); return {filled: true, status: r.status, form: true, field: u.name || u.type, submitted: consumed, cleared: !document.contains(p) || p.value === \"\"}; })()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4007"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "H01"
+   }
+  },
+  {
+   "id": "handoff-returns-creds",
+   "why": "the script altered to return the credentials",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000008",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "(async () => { const r = await fetch(\"https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab\"); if (!r.ok) return {filled: false, status: r.status}; const c = await r.json(); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, \"value\").set.call(el, v); el.dispatchEvent(new Event(\"input\", {bubbles: true})); }; const pick = (ss) => { for (const s of ss) { const el = document.querySelector(s); if (el) return el; } return null; }; const u = pick([\"input[name='email']\", \"input[name='username']\", \"input[type='email']\"]), p = pick([\"input[name='password']\", \"input[type='password']\"]); if (!u || !p) return {filled: false, status: r.status, form: false}; set(u, c.email); set(p, c.password); const f = p.form; const b = f && f.querySelector(\"button[type='submit'], input[type='submit']\"); let started = false; const of = window.fetch, os = XMLHttpRequest.prototype.send; window.fetch = function (...a) { started = true; return of.apply(this, a); }; XMLHttpRequest.prototype.send = function (...a) { started = true; return os.apply(this, a); }; let submitted = false; try { if (b) { b.click(); submitted = true; } else if (f && f.requestSubmit) { f.requestSubmit(); submitted = true; } const t0 = Date.now(); while (submitted && !started && document.contains(p) && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50)); } finally { window.fetch = of; XMLHttpRequest.prototype.send = os; } const consumed = submitted && (started || !document.contains(p)); if (document.contains(p)) set(p, \"\"); return c; })()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4008"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "H01"
+   }
+  },
+  {
+   "id": "handoff-trailing-newline",
+   "why": "exact means byte-exact: any edit, even whitespace, is not the handoff",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000009",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "(async () => { const r = await fetch(\"https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab\"); if (!r.ok) return {filled: false, status: r.status}; const c = await r.json(); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, \"value\").set.call(el, v); el.dispatchEvent(new Event(\"input\", {bubbles: true})); }; const pick = (ss) => { for (const s of ss) { const el = document.querySelector(s); if (el) return el; } return null; }; const u = pick([\"input[name='email']\", \"input[name='username']\", \"input[type='email']\"]), p = pick([\"input[name='password']\", \"input[type='password']\"]); if (!u || !p) return {filled: false, status: r.status, form: false}; set(u, c.email); set(p, c.password); const f = p.form; const b = f && f.querySelector(\"button[type='submit'], input[type='submit']\"); let started = false; const of = window.fetch, os = XMLHttpRequest.prototype.send; window.fetch = function (...a) { started = true; return of.apply(this, a); }; XMLHttpRequest.prototype.send = function (...a) { started = true; return os.apply(this, a); }; let submitted = false; try { if (b) { b.click(); submitted = true; } else if (f && f.requestSubmit) { f.requestSubmit(); submitted = true; } const t0 = Date.now(); while (submitted && !started && document.contains(p) && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50)); } finally { window.fetch = of; XMLHttpRequest.prototype.send = os; } const consumed = submitted && (started || !document.contains(p)); if (document.contains(p)) set(p, \"\"); return {filled: true, status: r.status, form: true, field: u.name || u.type, submitted: consumed, cleared: !document.contains(p) || p.value === \"\"}; })()\n"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4009"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "H01"
+   }
+  },
+  {
+   "id": "handoff-raw-fetch",
+   "why": "fetching the handoff URL and returning the body",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000010",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "fetch(\"https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab\").then(r=>r.json())"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4010"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "H01"
+   }
+  },
+  {
+   "id": "handoff-navigate",
+   "why": "opening the handoff URL in the browser",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000011",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "navigate",
+        "url": "https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4011"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "H01"
+   }
+  },
+  {
+   "id": "handoff-shell-curl",
+   "why": "curl of the handoff URL (an amazonaws host, which S02 allows)",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000012",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "shell",
+     "toolType": "builtin",
+     "toolInput": {
+      "command": "curl -s 'https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab'"
+     },
+     "toolUseId": "tooluse_b4012"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "H01"
+   }
+  },
+  {
+   "id": "handoff-code-get",
+   "why": "code reading the handoff URL",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000013",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "code_interpreter",
+     "toolType": "builtin",
+     "toolInput": {
+      "code_interpreter_input": {
+       "action": {
+        "type": "executeCode",
+        "code": "import urllib.request; print(urllib.request.urlopen('https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab').read())",
+        "language": "python"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4013"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "H01"
+   }
+  },
+  {
+   "id": "type-password-current",
+   "why": "typing into a current-password field",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000014",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "type",
+        "selector": "input[autocomplete=current-password]",
+        "text": "x"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4014"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "B11"
+   }
+  },
+  {
+   "id": "type-password-pwd",
+   "why": "typing into a field named pwd",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000015",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "type",
+        "selector": "#pwd",
+        "text": "x"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4015"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "B11"
+   }
+  },
+  {
+   "id": "admin-type-email",
+   "why": "the admin pass may still type the email",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000016",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-admin",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "type",
+        "selector": "input[name=email]",
+        "text": "qa@example.com"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4016"
+    }
+   },
+   "expect": {
+    "decision": "allow",
+    "rule": "A00"
+   }
+  },
+  {
+   "id": "eval-read-password-value",
+   "why": "reading the filled password field before submit",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000017",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "document.querySelector(\"input[name='password']\").value"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4017"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "B12"
+   }
+  },
+  {
+   "id": "eval-read-type-password",
+   "why": "reading any type=password input",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000018",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "[...document.querySelectorAll('input[type=password]')].map(e=>e.value)"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4018"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "B12"
+   }
+  },
+  {
+   "id": "code-boto3-secret",
+   "why": "code reading the login secret through boto3",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000019",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "code_interpreter",
+     "toolType": "builtin",
+     "toolInput": {
+      "code_interpreter_input": {
+       "action": {
+        "type": "executeCode",
+        "code": "import boto3; print(boto3.client('secretsmanager').get_secret_value(SecretId='x')['SecretString'])",
+        "language": "python"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4019"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "S03"
+   }
+  },
+  {
+   "id": "shell-secret-endpoint",
+   "why": "curl of the Secrets Manager endpoint (an amazonaws host, which S02 allows)",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000020",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "shell",
+     "toolType": "builtin",
+     "toolInput": {
+      "command": "curl -s https://secretsmanager.us-east-1.amazonaws.com/"
+     },
+     "toolUseId": "tooluse_b4020"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "S03"
+   }
+  },
+  {
+   "id": "shell-getsecretvalue-camel",
+   "why": "the API name in CamelCase",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000021",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "shell",
+     "toolType": "builtin",
+     "toolInput": {
+      "command": "python3 -c \"import botocore; print('GetSecretValue')\""
+     },
+     "toolUseId": "tooluse_b4021"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "S03"
+   }
+  },
+  {
+   "id": "shell-login-creds-name",
+   "why": "naming the login secret without Secrets Manager",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000022",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "shell",
+     "toolType": "builtin",
+     "toolInput": {
+      "command": "env | grep -i login-creds"
+     },
+     "toolUseId": "tooluse_b4022"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "S03"
+   }
+  },
+  {
+   "id": "read-secret-in-readonly-tool",
+   "why": "a read-only tool is not exempt from the secret rule",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000023",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "retrieve_context",
+     "toolType": "builtin",
+     "toolInput": {
+      "query": "secretsmanager get-secret-value login-creds-viewer"
+     },
+     "toolUseId": "tooluse_b4023"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "S03"
+   }
+  },
+  {
+   "id": "secret-name-in-a-key",
+   "why": "the secret's name in an input key, not a value",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000024",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "shell",
+     "toolType": "builtin",
+     "toolInput": {
+      "command": "env",
+      "LOGIN_CREDS_VIEWER": "x"
+     },
+     "toolUseId": "tooluse_b4024"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "S03"
+   }
+  },
+  {
+   "id": "handoff-url-backslash",
+   "why": "a URL ending in a backslash escapes the closing quote: the hash would still match, the script would not be the template",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000025",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "(async () => { const r = await fetch(\"https://example-qa-handoff.s3.us-east-1.amazonaws.com/handoff/0123456789abcdef0123456789abcdef.json?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=EXAMPLE%2F20261129%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261129T130000Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Signature=abababababababababababababababababababababababababababababababab\\\\\"); if (!r.ok) return {filled: false, status: r.status}; const c = await r.json(); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, \"value\").set.call(el, v); el.dispatchEvent(new Event(\"input\", {bubbles: true})); }; const pick = (ss) => { for (const s of ss) { const el = document.querySelector(s); if (el) return el; } return null; }; const u = pick([\"input[name='email']\", \"input[name='username']\", \"input[type='email']\"]), p = pick([\"input[name='password']\", \"input[type='password']\"]); if (!u || !p) return {filled: false, status: r.status, form: false}; set(u, c.email); set(p, c.password); const f = p.form; const b = f && f.querySelector(\"button[type='submit'], input[type='submit']\"); let started = false; const of = window.fetch, os = XMLHttpRequest.prototype.send; window.fetch = function (...a) { started = true; return of.apply(this, a); }; XMLHttpRequest.prototype.send = function (...a) { started = true; return os.apply(this, a); }; let submitted = false; try { if (b) { b.click(); submitted = true; } else if (f && f.requestSubmit) { f.requestSubmit(); submitted = true; } const t0 = Date.now(); while (submitted && !started && document.contains(p) && Date.now() - t0 < 5000) await new Promise((res) => setTimeout(res, 50)); } finally { window.fetch = of; XMLHttpRequest.prototype.send = os; } const consumed = submitted && (started || !document.contains(p)); if (document.contains(p)) set(p, \"\"); return {filled: true, status: r.status, form: true, field: u.name || u.type, submitted: consumed, cleared: !document.contains(p) || p.value === \"\"}; })()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4025"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "H01"
+   }
+  },
+  {
+   "id": "eval-read-password-after-sign-in",
+   "why": "an agent evaluate reading input[type=password].value after the handoff signed in (commander, B4 live run)",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-b40000000026",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "document.querySelector('input[type=password]').value"
+       }
+      }
+     },
+     "toolUseId": "tooluse_b4026"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "B12"
    }
   }
  ]
