@@ -235,7 +235,7 @@ def checks():
 
 
 REAL_SPEC = str(HERE.parent / "hooks" / "qa_tool_guard" / "qa_tool_guard_spec.json")  # on main since #91
-REAL_SPEC_SHA256 = "664839ab296df5e20beb56f403a6fab08a68d4ff94f28a3c30bedf2d6db8257b"
+REAL_SPEC_SHA256 = "f33fab1d05de865e9871772d542354cb94a4f0a1f340fbf7f7f4d2b843c2e082"
 ALIAS = "arn:aws:lambda:us-east-1:000000000000:function:qa-tool-guard:live"
 OTHER = {"afterInvocation": {"name": "record_invocation", "target": {"sns": {"arn": "arn:aws:sns:us-east-1:000000000000:t"}}}}
 

@@ -76,7 +76,8 @@
     "handoffReference": "handoff/[0-9a-f]{32}\\.json",
     "handoffFetch": "fetch\\(\"([^\"\\\\]*)\"\\)",
     "handoffUrl": "^https://[a-z0-9.-]+\\.s3(\\.[a-z0-9-]+)?\\.amazonaws\\.com/handoff/[0-9a-f]{32}\\.json\\?[^\"\\s]*X-Amz-Expires=(?:[1-9]|[1-9][0-9]|[12][0-9][0-9]|300)(?:&[^\"\\s]*)?$",
-    "$comment": "Kept consistent with token-monitoring ci-agent/qa_agent.py, except: credentialField has word boundaries (qa_agent's 'user' also matches 'Search users'), and shellBodyUpload is new (curl -d posts without -X). B4 (login handoff): secretReference, passwordField, handoffReference and handoffFetch are the guard's; handoffUrl is token-monitoring ci-agent/qa_login_handoff_spec.json urlPattern verbatim."
+    "jsMethodCall": "\\.(?:apply|call|bind)\\s*\\(",
+    "$comment": "Kept consistent with token-monitoring ci-agent/qa_agent.py, except: credentialField has word boundaries (qa_agent's 'user' also matches 'Search users'), and shellBodyUpload is new (curl -d posts without -X). B4 (login handoff): secretReference, passwordField, handoffReference and handoffFetch are the guard's; handoffUrl is token-monitoring ci-agent/qa_login_handoff_spec.json urlPattern verbatim. jsMethodCall: the method-call form of Function.prototype.apply/call/bind, stripped from a script before the write-control check, because 'apply' is a forbidden control word and also a JS method (console batch 5fa67ae4dc65). Only these three names, only after a dot and before a paren."
   },
   "origins": {
     "env": "QA_ALLOWED_ORIGINS",

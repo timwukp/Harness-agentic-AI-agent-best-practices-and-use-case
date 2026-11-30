@@ -27,6 +27,7 @@ SIGN_IN = re.compile(_P["signIn"], _I)
 CREDENTIAL_FIELD = re.compile(_P["credentialField"], _I)
 NON_GET = re.compile(_P["nonGet"], _I)
 SCRIPT_CLICK = re.compile(_P["scriptClick"], _I)
+JS_METHOD_CALL = re.compile(_P["jsMethodCall"])
 URL = re.compile(_P["url"], _I)
 BODY_UPLOAD = re.compile(_P["shellBodyUpload"], _I)
 SECRET_REF = re.compile(_P["secretReference"], _I)
@@ -147,7 +148,7 @@ def check_browser(tool_input, strict, origins):
             raise Deny("G00")
         if PASSWORD_FIELD.search(script):
             raise Deny("B12")
-        if NON_GET.search(script) or (SCRIPT_CLICK.search(script) and WRITE_CONTROL.search(SIGN_IN.sub(" ", script))):
+        if NON_GET.search(script) or (SCRIPT_CLICK.search(script) and WRITE_CONTROL.search(JS_METHOD_CALL.sub(" ", SIGN_IN.sub(" ", script)))):
             raise Deny("B07")
         if any(origin_of(u) not in origins for u in script_urls(script)):
             raise Deny("B08")

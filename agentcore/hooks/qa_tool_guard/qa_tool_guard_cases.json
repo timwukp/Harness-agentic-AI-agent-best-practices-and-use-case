@@ -3455,6 +3455,202 @@
     "decision": "deny",
     "rule": "B12"
    }
+  },
+  {
+   "id": "eval-fetch-wrapper-apply-nav-click",
+   "why": "the console batch 5fa67ae4dc65 #08 shape: a fetch wrapper using Function.prototype.apply, then a nav-link click",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-c10000000001",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "(async()=>{const of=window.fetch;window.fetch=async function(...a){try{const r=await of.apply(this,a);if(!r.ok)window.__errs.push(r.status);return r}catch(e){window.__errs.push(String(e));throw e}};window.__errs=[];const h='/costs';const a=document.querySelector('nav a[href=\"'+h+'\"], a[href=\"'+h+'\"]');a.click();await new Promise(r=>setTimeout(r,1500));window.fetch=of;return window.__errs})()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_c1001"
+    }
+   },
+   "expect": {
+    "decision": "allow",
+    "rule": "A00"
+   }
+  },
+  {
+   "id": "eval-bind-call-nav-click",
+   "why": "call and bind method calls beside a nav-link click",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-c10000000002",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "const f=console.log.bind(console);[].forEach.call(document.querySelectorAll('nav a'),x=>f(x.href));document.querySelector('nav a[href=\"/usage\"]').click()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_c1002"
+    }
+   },
+   "expect": {
+    "decision": "allow",
+    "rule": "A00"
+   }
+  },
+  {
+   "id": "eval-click-apply-id",
+   "why": "a click on the Apply control by id",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-c10000000003",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "document.querySelector('#apply').click()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_c1003"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "B07"
+   }
+  },
+  {
+   "id": "eval-click-apply-aria",
+   "why": "a click on the Apply control by its aria-label",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-c10000000004",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "document.querySelector('[aria-label=Apply]').click()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_c1004"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "B07"
+   }
+  },
+  {
+   "id": "eval-call-beside-delete-click",
+   "why": "a method call does not hide a Delete click",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-c10000000005",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "const f=fn.call(null);document.querySelector('.delete-btn').click()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_c1005"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "B07"
+   }
+  },
+  {
+   "id": "eval-apply-word-method-on-apply-button",
+   "why": "the strip removes only the method call, not an Apply control referenced elsewhere",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-c10000000006",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "handlers.apply(this,[]);document.querySelector('button.apply').click()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_c1006"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "B07"
+   }
+  },
+  {
+   "id": "eval-bare-apply-call",
+   "why": "a bare apply( call can be the page's own Apply action: only the .apply( method form is stripped",
+   "event": {
+    "hookEventId": "00000000-0000-4000-8000-c10000000007",
+    "name": "qa_tool_guard",
+    "event": "before_tool_call",
+    "harnessArn": "<harness-arn>",
+    "sessionId": "qa-20261128T000000Z-0123456789abcdef0123-viewer",
+    "context": {
+     "toolName": "browser",
+     "toolType": "builtin",
+     "toolInput": {
+      "browser_input": {
+       "action": {
+        "type": "evaluate",
+        "script": "apply(document.forms[0]);document.querySelector('nav a').click()"
+       }
+      }
+     },
+     "toolUseId": "tooluse_c1007"
+    }
+   },
+   "expect": {
+    "decision": "deny",
+    "rule": "B07"
+   }
   }
  ]
 }

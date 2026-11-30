@@ -21,7 +21,7 @@ control remains the app's server refusing a non-admin's writes. The guard is def
 |---|---|
 | `qa_tool_guard_spec.json` | **The one copy of the rules**: control words, patterns, tool and action lists, rule ids and texts, the hook entry, the deploy settings, assumptions, and the consumer rule |
 | `qa_tool_guard.py` | The handler. It applies the spec and holds no rule of its own (a test checks this). It returns only `{decision, reason}` with reason `<rule id>: <rule text>`, and logs one line of spec-listed fields. It never logs or echoes tool input |
-| `qa_tool_guard_cases.json` | 128 full hook payloads (42 allow, 86 deny) with the expected decision and rule id |
+| `qa_tool_guard_cases.json` | 135 full hook payloads (44 allow, 91 deny) with the expected decision and rule id |
 | `qa_tool_guard_stream_cases.json` | 16 InvokeHarness event streams (2 with a real multi-cycle loop shape) with the verdict a consumer must compute (`ok` / `violated` / `unobserved`) |
 | `qa_tool_guard_consumer.py` | The reference consumer: it reads the guard's `hookEvent` decisions from a stream |
 | `SHA256SUMS` | Pins for the spec and both fixtures. Vendored copies (token-monitoring, ops-console) compare against it |
@@ -87,6 +87,9 @@ password. Deploy it only after the token-monitoring B4 change, which signs in th
 - **The guard sees tool inputs, not outputs.** A read such as `get_html` of a filled form returns the value, and no
   `before_tool_call` rule can stop that without denying the read. The B4 live run 46280511072 leaked this way (admin
   pass, 6 hits); v3's clear-before-return closes it at the source.
+- **`apply` is both a control word and a JS method.** Before the write-control check a script loses only the method-call
+  form `.apply(`, `.call(`, `.bind(` (`patterns.jsMethodCall`); `#apply`, `[aria-label=Apply]` and a bare `apply(` are
+  still write-type.
 - **Password fields are found by selector or script text.** A `type` with no selector, or a selector that does not name
   the field (`#f2`), is not recognised as a password field. After B4 the agent never has the password to type.
 - **Deprecated `file_operations` events** (harnesses created before 2026-11-12) are allowed for `view` only, until
