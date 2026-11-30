@@ -9,6 +9,7 @@ The one log line per call carries the fields in spec.logging.fields and nothing 
 Any error decides deny (spec.decisionOnError). The hook's own failureMode is deny too, so a
 timeout or a crash also skips the tool call.
 """
+import hashlib
 import json
 import os
 import pathlib
@@ -28,6 +29,12 @@ NON_GET = re.compile(_P["nonGet"], _I)
 SCRIPT_CLICK = re.compile(_P["scriptClick"], _I)
 URL = re.compile(_P["url"], _I)
 BODY_UPLOAD = re.compile(_P["shellBodyUpload"], _I)
+SECRET_REF = re.compile(_P["secretReference"], _I)
+PASSWORD_FIELD = re.compile(_P["passwordField"], _I)
+HANDOFF_REF = re.compile(_P["handoffReference"], _I)
+HANDOFF_FETCH = re.compile(_P["handoffFetch"])  # case-sensitive: the template is byte-exact
+HANDOFF_URL = re.compile(_P["handoffUrl"])
+HANDOFF = SPEC["loginHandoff"]
 STRICT_SESSION = re.compile(SPEC["strictSessionIdPattern"])
 BROWSER = SPEC["tools"]["browser"]
 SHELL = SPEC["tools"]["shell"]
@@ -67,6 +74,35 @@ def is_truncated(value):
     return False
 
 
+def leaves(value):
+    """Every string in a tool input, keys included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield str(k)
+            yield from leaves(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from leaves(v)
+
+
+def is_handoff(tool, tool_input):
+    """True only for a browser evaluate whose script is the login handoff template with one valid presigned URL."""
+    if tool != "browser" or not isinstance(tool_input.get(BROWSER["inputKey"]), dict):
+        return False
+    action = tool_input[BROWSER["inputKey"]].get("action")
+    if not isinstance(action, dict) or action.get("type") != "evaluate" or not isinstance(action.get("script"), str):
+        return False
+    script = action["script"]
+    m = HANDOFF_FETCH.search(script)
+    if not m or not HANDOFF_URL.search(m.group(1)):
+        return False
+    # Any other edit, a second fetch included, changes the hash.
+    rest = script.replace(m.group(0), f'fetch("{HANDOFF["placeholder"]}")')
+    return hashlib.sha256(rest.encode()).hexdigest() == HANDOFF["templateSha256"]
+
+
 def check_navigation(url, origins):
     if url in SPEC["origins"]["alwaysAllowedNavigations"]:
         return
@@ -98,6 +134,8 @@ def check_browser(tool_input, strict, origins):
         if strict and not SIGN_IN.search(target):
             raise Deny("B03")
     elif kind == "type":
+        if PASSWORD_FIELD.search(str(action.get("selector") or "")):
+            raise Deny("B11")
         if strict and not CREDENTIAL_FIELD.search(str(action.get("selector") or "")):
             raise Deny("B04")
     elif kind == "press_key":
@@ -107,6 +145,8 @@ def check_browser(tool_input, strict, origins):
         script = action.get("script")
         if not isinstance(script, str):
             raise Deny("G00")
+        if PASSWORD_FIELD.search(script):
+            raise Deny("B12")
         if NON_GET.search(script) or (SCRIPT_CLICK.search(script) and WRITE_CONTROL.search(SIGN_IN.sub(" ", script))):
             raise Deny("B07")
         if any(origin_of(u) not in origins for u in script_urls(script)):
@@ -142,6 +182,13 @@ def decide(event):
     tool, tool_input = ctx.get("toolName"), ctx.get("toolInput")
     if not isinstance(tool, str) or not isinstance(tool_input, dict):
         raise Deny("G00")
+    texts = list(leaves(tool_input))
+    if any(SECRET_REF.search(t) for t in texts):
+        raise Deny("S03")
+    if is_handoff(tool, tool_input):
+        return "A01", "evaluate"
+    if any(HANDOFF_REF.search(t) for t in texts):
+        raise Deny("H01")
     strict = bool(STRICT_SESSION.search(str(event.get("sessionId") or "")))
     origins = allowed_origins()
     tools = SPEC["tools"]
@@ -184,7 +231,7 @@ def lambda_handler(event, _context):
         rule = d.rule
     except Exception:  # noqa: BLE001 - any error fails closed and its text (may hold input) is dropped
         rule = "G09"
-    decision = "allow" if rule == "A00" else SPEC["decisionOnError"] if rule == "G09" else "deny"
+    decision = "allow" if rule in ("A00", "A01") else SPEC["decisionOnError"] if rule == "G09" else "deny"
     record = {"hookEventId": _safe(event, "hookEventId"), "toolName": tool, "action": action,
               "strict": strict, "decision": decision, "rule": rule}
     print(json.dumps({k: record[k] for k in SPEC["logging"]["fields"]}))

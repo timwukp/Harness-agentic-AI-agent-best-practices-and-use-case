@@ -9,6 +9,7 @@ import copy
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -67,6 +68,18 @@ SPEC_MUTANTS.update({
     "credentialField loses word boundary": spec_mutant(lambda s: s["patterns"].update(credentialField="e-?mail|password|user")),
     "file_operations sunset moved": spec_mutant(lambda s: s["tools"]["file_operations"].update(removeAfter="2027-06-01T00:00:00Z")),
     "w3.org ignore dropped": spec_mutant(lambda s: s["origins"].update(scriptUrlIgnorePrefixes=[])),
+    # B4 login handoff
+    "secretReference never matches": spec_mutant(lambda s: s["patterns"].update(secretReference="(?!)")),
+    "secretReference loses login-creds": spec_mutant(lambda s: s["patterns"].update(secretReference=s["patterns"]["secretReference"].replace("|login[\\s_-]?creds", ""))),
+    "secretReference loses CamelCase gap": spec_mutant(lambda s: s["patterns"].update(secretReference=s["patterns"]["secretReference"].replace("get[\\s_-]?secret[\\s_-]?value", "get_secret_value"))),
+    "passwordField never matches": spec_mutant(lambda s: s["patterns"].update(passwordField="(?!)")),
+    "passwordField loses pwd": spec_mutant(lambda s: s["patterns"].update(passwordField="pass(?:word|wd)")),
+    "handoffReference never matches": spec_mutant(lambda s: s["patterns"].update(handoffReference="(?!)")),
+    "handoffFetch allows a backslash": spec_mutant(lambda s: s["patterns"].update(handoffFetch=s["patterns"]["handoffFetch"].replace("\\\\", ""))),
+    "handoffUrl expiry unbounded": spec_mutant(lambda s: s["patterns"].update(handoffUrl=s["patterns"]["handoffUrl"].replace("(?:[1-9]|[1-9][0-9]|[12][0-9][0-9]|300)", "[0-9]+"))),
+    "handoffUrl any host": spec_mutant(lambda s: s["patterns"].update(handoffUrl=s["patterns"]["handoffUrl"].replace("[a-z0-9.-]+\\.s3(\\.[a-z0-9-]+)?\\.amazonaws\\.com", "[^/]+"))),
+    "templateSha256 moved": spec_mutant(lambda s: s["loginHandoff"].update(templateSha256="0" * 64)),
+    "template edited": spec_mutant(lambda s: s["loginHandoff"].update(template=re.sub(r"return \{filled: true[^}]*\};", "return c;", s["loginHandoff"]["template"]))),
 })
 
 SOURCE_MUTANTS = {
@@ -89,6 +102,16 @@ SOURCE_MUTANTS = {
     "log carries the event": source_mutant('print(json.dumps({k: record[k] for k in SPEC["logging"]["fields"]}))', "print(json.dumps(event, default=str))"),
     "reason echoes input": source_mutant('"reason": f"{rule}: {RULES[rule]}"', '"reason": f"{rule}: {RULES[rule]} {json.dumps(event, default=str)}"'),
     "url field not checked": source_mutant('if "url" in action:', "if False:"),
+    # B4 login handoff
+    "secret rule removed": source_mutant('raise Deny("S03")', "pass"),
+    "secret rule skips keys": source_mutant("            yield str(k)\n", ""),
+    "handoff URL rule removed": source_mutant('raise Deny("H01")', "pass"),
+    "handoff never recognised": source_mutant('return hashlib.sha256(rest.encode()).hexdigest() == HANDOFF["templateSha256"]', "return False"),
+    "handoff URL pattern not checked": source_mutant(" or not HANDOFF_URL.search(m.group(1))", ""),
+    "handoff hash not checked": source_mutant('return hashlib.sha256(rest.encode()).hexdigest() == HANDOFF["templateSha256"]', "return True"),
+    "password type rule removed": source_mutant('raise Deny("B11")', "pass"),
+    "password script rule removed": source_mutant('raise Deny("B12")', "pass"),
+    "handoff allow decides deny": source_mutant('rule in ("A00", "A01")', 'rule == "A00"'),
 }
 
 

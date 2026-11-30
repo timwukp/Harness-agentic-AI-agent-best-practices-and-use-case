@@ -170,5 +170,51 @@ class SpecInvariants(unittest.TestCase):
             self.assertNotIn(pattern, src)
 
 
+
+# The login handoff (B4) interface, written out on purpose: token-monitoring ci-agent/qa_login_handoff_spec.json
+# version 3 builds the script from this template. Moving it in the spec alone must turn this suite red.
+HANDOFF_TEMPLATE_SHA256 = "156d9d38ad2b66cc350445ddb85d491a05432d3139d101b4ef6b9a1bee02b5a0"
+
+
+class LoginHandoff(unittest.TestCase):
+    def setUp(self):
+        self.h = SPEC["loginHandoff"]
+
+    def test_template_is_the_pinned_interface(self):
+        import hashlib
+        self.assertEqual(self.h["templateSha256"], HANDOFF_TEMPLATE_SHA256)
+        self.assertEqual(hashlib.sha256(self.h["template"].encode()).hexdigest(), HANDOFF_TEMPLATE_SHA256)
+        self.assertEqual(self.h["template"].count(self.h["placeholder"]), 1)
+        self.assertIn(f'fetch("{self.h["placeholder"]}")', self.h["template"])
+
+    def test_allowed_handoff_cases_are_the_template(self):
+        import re
+        fetch = re.compile(SPEC["patterns"]["handoffFetch"])
+        allowed = [c for c in CASES["cases"] if c["expect"]["rule"] == "A01"]
+        self.assertGreaterEqual(len(allowed), 2)
+        self.assertTrue(any(str(c["event"]["sessionId"]).endswith("-admin") for c in allowed))
+        for c in allowed:
+            script = c["event"]["context"]["toolInput"]["browser_input"]["action"]["script"]
+            (url,) = fetch.findall(script)
+            self.assertEqual(script.replace(url, self.h["placeholder"]), self.h["template"], c["id"])
+
+    def test_url_pattern_caps_the_expiry_at_300_seconds(self):
+        import re
+        pat = re.compile(SPEC["patterns"]["handoffUrl"])
+        base = ("https://b.s3.us-east-1.amazonaws.com/handoff/" + "0" * 32 + ".json?X-Amz-Algorithm=A&X-Amz-Expires={}"
+                "&X-Amz-Signature=" + "ab" * 32)
+        for ok in (1, 9, 10, 99, 100, 299, 300):
+            self.assertTrue(pat.search(base.format(ok)), ok)
+        for bad in (0, 301, 999, 3000, 3600, "300x", ""):
+            self.assertFalse(pat.search(base.format(bad)), bad)
+        self.assertFalse(pat.search(base.format(300).replace("https://", "http://")))
+        self.assertFalse(pat.search(base.format(300).replace("/handoff/", "/other/")))
+        self.assertFalse(pat.search(base.format(300).replace(".s3.us-east-1.amazonaws.com", ".s3.amazonaws.com.evil.example")))
+
+    def test_rules_named_in_the_b4_design_have_cases(self):
+        rules = {c["expect"]["rule"] for c in CASES["cases"]}
+        self.assertTrue({"A01", "S03", "B11", "B12", "H01"} <= rules)
+
+
 if __name__ == "__main__":
     unittest.main()
